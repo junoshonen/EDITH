@@ -16,6 +16,8 @@ input[type=file]{display:none}
 .bar{height:12px;background:#e3e7ee;margin-top:14px}.bar i{display:block;height:100%;background:#1F3A68;width:0}
 .log{font:12.5px/1.5 ui-monospace,monospace;background:#0f1b30;color:#cfe0ff;padding:12px;height:220px;overflow:auto;margin-top:12px;white-space:pre-wrap}
 .big{font-size:16px;font-weight:600;margin-top:10px}
+.pct{font-size:30px;font-weight:700;color:#1F3A68;margin-top:12px}
+.bar{height:16px;border-radius:8px;overflow:hidden}.bar i{transition:width .3s}
 </style>
 </head>
 <body>
@@ -26,19 +28,19 @@ input[type=file]{display:none}
 <div class="c"><h2>① 검색 데이터 올리기</h2>
 <p><b>_도구 › edith_data</b> 폴더 안의 파일을 <b>전부</b> 선택하세요 (index.json, s00~s16.json.gz).</p>
 <label class="b" id="l1">파일 선택<input type="file" id="f1" multiple accept=".json,.gz"></label>
-<div class="big" id="s1"></div></div>
+<div class="pct" id="p1"></div><div class="bar"><i id="pb1"></i></div><div class="big" id="s1"></div></div>
 
 <div class="c"><h2>② 족보 원본 올리기</h2>
 <p><b>기초의학 아카이빙</b> 폴더를 통째로 선택하세요. 쪽마다 그림(고화질 ②)과 글자층을 만들어 올려요.</p>
 <p>오래 걸려요 (몇 시간). 이 창을 켜 둔 채 노트북이 잠들지 않게 해 주세요. 중간에 꺼져도 다시 같은 폴더를 고르면 <b>이어서</b> 해요.</p>
 <label class="b" id="l2">폴더 선택<input type="file" id="f2" webkitdirectory directory multiple></label>
-<div class="big" id="s2"></div><div class="bar"><i id="pb"></i></div>
+<div class="pct" id="p2"></div><div class="bar"><i id="pb"></i></div><div class="big" id="s2"></div>
 <div class="log" id="log"></div></div>
 </div>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {getStorage,ref,uploadBytes,getBytes,getMetadata} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
+import {getStorage,ref,uploadBytes,uploadBytesResumable,getBytes,getMetadata} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 import {firebaseConfig,ADMIN} from './config.js';
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -57,11 +59,13 @@ onAuthStateChanged(auth,u=>{
 });
 
 // ① 검색 데이터
-$('#f1').onchange=async e=>{const fs=[...e.target.files];let n=0;
+$('#f1').onchange=async e=>{const fs=[...e.target.files];const tot=fs.reduce((a,f)=>a+f.size,0);const sent=new Map();let n=0;
+  const show=()=>{const b=[...sent.values()].reduce((a,x)=>a+x,0),pc=tot?b/tot*100:100;$('#p1').textContent=pc.toFixed(0)+'%';$('#pb1').style.width=pc+'%';$('#s1').textContent=`${n} / ${fs.length} 파일`};
   for(const f of fs){const gz=f.name.endsWith('.gz');
-    await uploadBytes(ref(st,'data/'+f.name),f,{contentType:gz?'application/gzip':'application/json',cacheControl:'private, max-age=3600'});
-    $('#s1').textContent=`올리는 중… ${++n}/${fs.length}`}
-  $('#s1').textContent=`완료: ${n}개 올렸어요`};
+    await new Promise((ok,no)=>{const t=uploadBytesResumable(ref(st,'data/'+f.name),f,{contentType:gz?'application/gzip':'application/json',cacheControl:'private, max-age=3600'});
+      t.on('state_changed',x=>{sent.set(f.name,x.bytesTransferred);show()},no,ok)});
+    sent.set(f.name,f.size);n++;show()}
+  $('#s1').textContent=`완료: ${n}개 올렸어요 ✓`};
 
 // ② 원본
 const nf=s=>s.normalize('NFC').replace(/\\/g,'/');
@@ -69,7 +73,7 @@ async function lectures(){
   const idx=JSON.parse(new TextDecoder().decode(await getBytes(ref(st,'data/index.json'))));const out=[];
   for(const s of idx.subs){const b=await getBytes(ref(st,'data/'+s.f));
     const d=JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
-    for(const l of d.lec)out.push({id:l[0],title:l[4],src:nf(l[7])})}
+    for(const l of d.lec)out.push({id:l[0],title:l[4],src:nf(l[7]),n:l[6]||1})}
   return out}
 async function exists(path){try{await getMetadata(ref(st,path));return true}catch{return false}}
 const toBlob=c=>new Promise(ok=>c.toBlob(ok,'image/webp',QUALITY));
@@ -107,14 +111,18 @@ $('#f2').onchange=async e=>{
   log(`강의 ${lecs.length}개 중 PDF 찾음 ${todo.length}개`+(miss.length?`, 못 찾음 ${miss.length}개`:''));
   miss.slice(0,20).forEach(l=>log('  못 찾음: '+l.src));
   const done=new Set(JSON.parse(localStorage.getItem('edith_done')||'[]'));
-  const stat={lec:0,pages:0,skip:0,fail:0},t0=Date.now();let i=0;
-  const show=()=>{const k=stat.lec+stat.skip+stat.fail;$('#pb').style.width=(k/todo.length*100)+'%';
-    const el=(Date.now()-t0)/1000,rate=stat.lec?el/stat.lec:0,left=rate*(todo.length-k);
-    $('#s2').textContent=`${k} / ${todo.length} 강의 (새로 올린 쪽 ${stat.pages})`+(rate?` · 남은 시간 약 ${Math.ceil(left/60)}분`:'')};
+  const stat={lec:0,pages:0,skip:0,fail:0,skipP:0},t0=Date.now();let i=0;
+  const totP=todo.reduce((a,[l])=>a+l.n,0);
+  const show=()=>{const k=stat.lec+stat.skip+stat.fail,doneP=Math.min(totP,stat.pages+stat.skipP),pc=totP?doneP/totP*100:100;
+    $('#p2').textContent=pc.toFixed(1)+'%';$('#pb').style.width=pc+'%';
+    const el=(Date.now()-t0)/1000,rate=stat.pages?el/stat.pages:0,left=rate*(totP-doneP);
+    const tm=left>3600?`${Math.floor(left/3600)}시간 ${Math.ceil(left%3600/60)}분`:`${Math.ceil(left/60)}분`;
+    $('#s2').textContent=`강의 ${k} / ${todo.length} · 쪽 ${doneP.toLocaleString()} / ${totP.toLocaleString()}`+(rate&&doneP<totP?` · 남은 시간 약 ${tm}`:'')};
+  show();setInterval(show,2000);
   async function worker(){while(i<todo.length){const [l,f]=todo[i++];
-    if(done.has(l.id)||await exists(`pages/${l.id}/t.json`)){done.add(l.id);stat.skip++;show();continue}
+    if(done.has(l.id)||await exists(`pages/${l.id}/t.json`)){done.add(l.id);stat.skip++;stat.skipP+=l.n;show();continue}
     try{await doLecture(l,f,stat);stat.lec++;done.add(l.id);localStorage.setItem('edith_done',JSON.stringify([...done]));log('✓ '+l.title)}
-    catch(err){stat.fail++;log('✗ '+l.title+' — '+(err.message||err))}
+    catch(err){stat.fail++;stat.skipP+=0;log('✗ '+l.title+' — '+(err.message||err))}
     show()}}
   await Promise.all(Array.from({length:LEC_PAR},worker));
   log(`끝! 새로 ${stat.lec}개, 이미 있음 ${stat.skip}개, 실패 ${stat.fail}개`+(stat.fail?' — 폴더를 다시 고르면 실패한 것만 다시 해요':''));
