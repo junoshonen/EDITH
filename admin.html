@@ -36,11 +36,19 @@ input[type=file]{display:none}
 <label class="b" id="l2">폴더 선택<input type="file" id="f2" webkitdirectory directory multiple></label>
 <div class="pct" id="p2"></div><div class="bar"><i id="pb"></i></div><div class="big" id="s2"></div>
 <div class="log" id="log"></div></div>
+
+<div class="c"><h2>③ 이미지 올리기</h2>
+<p>먼저 ①에서 새 검색 데이터(figs.json.gz 포함)를 올린 뒤, <b>기초의학 아카이빙 › _그림</b> 폴더를 선택하세요. zip 안의 이미지를 꺼내 올려요.</p>
+<p>중간에 끊겨도 같은 폴더를 다시 고르면 끝난 zip은 건너뛰어요.</p>
+<label class="b" id="l3">폴더 선택<input type="file" id="f3" webkitdirectory directory multiple></label>
+<div class="pct" id="p3"></div><div class="bar"><i id="pb3"></i></div><div class="big" id="s3"></div>
+<div class="log" id="log3"></div></div>
 </div>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {getStorage,ref,uploadBytes,uploadBytesResumable,getBytes,getMetadata} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
+import {unzipSync} from 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js';
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 import {firebaseConfig,ADMIN} from './config.js';
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -55,7 +63,7 @@ onAuthStateChanged(auth,u=>{
   if(!u){$('#who').innerHTML='<button id="li">관리자 메일로 로그인 링크 받기</button> <span id="lm"></span>';$('#li').onclick=async()=>{await sendSignInLinkToEmail(auth,ADMIN,{url:location.origin+location.pathname,handleCodeInApp:true});$('#lm').textContent=ADMIN+' 메일함에서 링크를 눌러 주세요'};return}
   const ok=u.email.toLowerCase()===ADMIN.toLowerCase();
   $('#who').innerHTML=`${u.email} ${ok?'(관리자)':'— 관리자 계정이 아니에요'}`;
-  $('#l1').style.display=$('#l2').style.display=ok?'':'none';
+  $('#l1').style.display=$('#l2').style.display=$('#l3').style.display=ok?'':'none';
 });
 
 // ① 검색 데이터
@@ -105,7 +113,7 @@ $('#f2').onchange=async e=>{
   $('#l2').style.display='none';
   let wake=null;try{wake=await navigator.wakeLock.request('screen')}catch{}
   log('강의 목록 불러오는 중…');
-  const lecs=await lectures();
+  let lecs;try{lecs=await lectures()}catch(err){log('✗ 강의 목록을 못 불러왔어요: '+(err.code||'')+' '+(err.message||err));log('  → ①을 먼저 끝냈는지, 저장소 CORS 설정을 했는지 확인해 주세요');$('#l2').style.display='';return}
   const files=new Map();for(const f of e.target.files){if(!/\.pdf$/i.test(f.name))continue;const segs=nf(f.webkitRelativePath).split('/');for(let i=0;i<segs.length;i++)files.set(segs.slice(i).join('/'),f)}
   const todo=[],miss=[];for(const l of lecs){const f=files.get(l.src);f?todo.push([l,f]):miss.push(l)}
   log(`강의 ${lecs.length}개 중 PDF 찾음 ${todo.length}개`+(miss.length?`, 못 찾음 ${miss.length}개`:''));
@@ -127,6 +135,44 @@ $('#f2').onchange=async e=>{
   await Promise.all(Array.from({length:LEC_PAR},worker));
   log(`끝! 새로 ${stat.lec}개, 이미 있음 ${stat.skip}개, 실패 ${stat.fail}개`+(stat.fail?' — 폴더를 다시 고르면 실패한 것만 다시 해요':''));
   $('#l2').style.display='';wake?.release?.();
+};
+
+// ③ 이미지
+const log3=m=>{const l=$('#log3');l.textContent+=m+'\n';l.scrollTop=l.scrollHeight};
+$('#f3').onchange=async e=>{
+  $('#l3').style.display='none';let wake=null;try{wake=await navigator.wakeLock.request('screen')}catch{}
+  log3('이미지 목록 불러오는 중…');
+  let path2id;try{
+    const idx=JSON.parse(new TextDecoder().decode(await getBytes(ref(st,'data/index.json'))));
+    if(!idx.figs)throw new Error('검색 데이터에 이미지 정보가 없어요 — ①을 새 파일로 다시 해 주세요');
+    const src=new Map();for(const s of idx.subs){const b=await getBytes(ref(st,'data/'+s.f));
+      const d=JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());for(const l of d.lec)src.set(l[0],nf(l[7]).slice(0,-4))}
+    const b=await getBytes(ref(st,'data/'+idx.figs));
+    const fz=JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    path2id=new Map();for(const f of fz.figs){const base=src.get(f[1]);if(base)path2id.set(`${base}/p${String(f[2]).padStart(3,'0')}_${f[10]}.webp`,f[0])}
+  }catch(err){log3('✗ '+(err.code||'')+' '+(err.message||err));$('#l3').style.display='';return}
+  const zips=[...e.target.files].filter(f=>/\.zip$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name));
+  const done=new Set(JSON.parse(localStorage.getItem('edith_figdone')||'[]'));
+  const tot=path2id.size;let up=0,skipZ=0,miss=0;const t0=Date.now();
+  const show=(extra='')=>{const pc=tot?Math.min(100,up/tot*100):100;$('#p3').textContent=pc.toFixed(1)+'%';$('#pb3').style.width=pc+'%';
+    const el=(Date.now()-t0)/1000,left=up?el/up*(tot-up):0;$('#s3').textContent=`이미지 ${up.toLocaleString()} / ${tot.toLocaleString()}`+(up&&up<tot?` · 남은 시간 약 ${Math.ceil(left/60)}분`:'')+extra};
+  log3(`zip ${zips.length}개, 올릴 이미지 ${tot.toLocaleString()}개`);
+  for(const z of zips){
+    let ents;try{ents=unzipSync(new Uint8Array(await z.arrayBuffer()),{filter:f=>f.name.endsWith('.webp')})}catch(err){log3('✗ '+z.name+' 압축 풀기 실패');continue}
+    const list=Object.entries(ents).map(([n,d])=>[path2id.get(nf(n)),d]).filter(([id])=>id!=null);
+    miss+=Object.keys(ents).length-list.length;
+    if(done.has(z.name)){up+=list.length;skipZ++;show();continue}
+    let i=0,fail=0;
+    async function w(){while(i<list.length){const [id,d]=list[i++];
+      for(let t=0;t<3;t++){try{await uploadBytes(ref(st,`figs/${id}.webp`),new Blob([d],{type:'image/webp'}),{contentType:'image/webp',cacheControl:'private, max-age=31536000'});break}
+        catch(err){if(t===2)fail++;else await new Promise(r=>setTimeout(r,2000))}}
+      up++;if(up%20===0)show()}}
+    await Promise.all(Array.from({length:8},w));show();
+    if(fail){log3(`✗ ${z.name} — ${fail}개 실패 (다시 고르면 이 zip만 다시 해요)`)}
+    else{done.add(z.name);localStorage.setItem('edith_figdone',JSON.stringify([...done]));log3(`✓ ${z.name} (${list.length}개)`)}
+  }
+  show();log3(`끝! 건너뛴 zip ${skipZ}개`+(miss?`, 목록에 없는 이미지 ${miss}개는 뺐어요`:''));
+  $('#l3').style.display='';wake?.release?.();
 };
 </script>
 </body>
