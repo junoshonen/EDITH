@@ -70,7 +70,7 @@ onAuthStateChanged(auth,u=>{
 $('#f1').onchange=async e=>{const fs=[...e.target.files];const tot=fs.reduce((a,f)=>a+f.size,0);const sent=new Map();let n=0;
   const show=()=>{const b=[...sent.values()].reduce((a,x)=>a+x,0),pc=tot?b/tot*100:100;$('#p1').textContent=pc.toFixed(0)+'%';$('#pb1').style.width=pc+'%';$('#s1').textContent=`${n} / ${fs.length} 파일`};
   for(const f of fs){const gz=f.name.endsWith('.gz');
-    await new Promise((ok,no)=>{const t=uploadBytesResumable(ref(st,'data/'+f.name),f,{contentType:gz?'application/gzip':'application/json',cacheControl:'private, max-age=3600'});
+    await new Promise((ok,no)=>{const t=uploadBytesResumable(ref(st,'data/'+f.name),f,{contentType:gz?'application/gzip':'application/json',cacheControl:gz?'private, max-age=3600':'no-cache'});
       t.on('state_changed',x=>{sent.set(f.name,x.bytesTransferred);show()},no,ok)});
     sent.set(f.name,f.size);n++;show()}
   $('#s1').textContent=`완료: ${n}개 올렸어요 ✓`};

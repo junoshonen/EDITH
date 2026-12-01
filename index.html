@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>E.D.I.T.H</title>
+<title>AVISN</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@600&family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#1F3A68;--kw:#2457C5}
+:root{--navy:#00205B;--kw:#2457C5}
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#1a1a1a;font-family:Inter,'Noto Sans KR',sans-serif}
 a{color:inherit;text-decoration:none;cursor:pointer}
@@ -24,7 +24,9 @@ k{color:var(--kw);font-weight:600}
 .sb button{width:64px;border:0;background:var(--navy);display:grid;place-items:center;cursor:pointer}
 /* 메인 */
 .main{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px;padding:0 20px}
-.logo{font-size:44px;font-weight:700;color:var(--navy);letter-spacing:-.01em}
+.logo{font-family:'Cormorant SC',serif;font-size:62px;font-weight:600;line-height:1;color:var(--navy);letter-spacing:.12em;text-align:center}
+.logo small{display:block;font-family:Inter,sans-serif;font-size:14px;font-weight:500;letter-spacing:.04em;color:#6b7a99;margin-top:6px}
+.top .l{font-family:'Cormorant SC',serif;font-weight:600;font-size:24px;letter-spacing:.12em}
 .gate p{color:#666;font-size:15px;margin:0}
 .gbtn{border:2px solid var(--navy);background:#fff;color:var(--navy);font:inherit;font-size:17px;font-weight:600;padding:14px 28px;cursor:pointer}
 .gbtn:hover{background:var(--navy);color:#fff}
@@ -110,7 +112,7 @@ const fb=initializeApp(firebaseConfig),auth=getAuth(fb),st=getStorage(fb);
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SEARCH_SVG='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.5-4.5"/></svg>';
-const TITLE='E.D.I.T.H';
+const TITLE='AVISN',SUBT='Archive & Visual Index of Study Notes';
 
 // ---------- 데이터 ----------
 let SUBS=[],LEC=new Map(),PAGES=[],DZ=[],SYN={},FIGS=[];
@@ -196,12 +198,12 @@ let user=null;
 async function render(){
   if(!user)return;
   const {p,a}=parse();
-  if(!PAGES.length){app.innerHTML=`<div class="main"><div class="logo">${TITLE}</div><p class="none" id="ld">자료 불러오는 중…</p></div>`;
-    try{await loadAll()}catch(e){app.innerHTML=`<div class="main"><div class="logo">${TITLE}</div><p class="err">자료를 불러오지 못했어요 (${esc(e.code||e.message)})</p></div>`;return}}
+  if(!PAGES.length){app.innerHTML=`<div class="main"><div class="logo">${TITLE}<small>${SUBT}</small></div><p class="none" id="ld">자료 불러오는 중…</p></div>`;
+    try{await loadAll()}catch(e){app.innerHTML=`<div class="main"><div class="logo">${TITLE}<small>${SUBT}</small></div><p class="err">자료를 불러오지 못했어요 (${esc(e.code||e.message)})</p></div>`;return}}
   if(p==='/s')return renderResults(a);
   if(p==='/v')return renderViewer(a);
   if(p==='/d')return renderDisease(a);
-  app.innerHTML=`<div class="main"><div class="logo">${TITLE}</div>${searchBox()}</div><a class="out" id="lo">로그아웃</a>`;bindTop();$('#sq').focus();
+  app.innerHTML=`<div class="main"><div class="logo">${TITLE}<small>${SUBT}</small></div>${searchBox()}</div><a class="out" id="lo">로그아웃</a>`;bindTop();$('#sq').focus();
 }
 
 // ---------- 결과 ----------
@@ -293,9 +295,9 @@ async function renderViewer(a){
 // ---------- 로그인 (메일 링크) ----------
 const okMail=m=>/^[^@\s]+@/.test(m)&&m.toLowerCase().endsWith('@'+DOMAIN);
 function gate(msg='',sent=''){
-  app.innerHTML=`<div class="main gate"><div class="logo">${TITLE}</div>`+(sent?
+  app.innerHTML=`<div class="main gate"><div class="logo">${TITLE}<small>${SUBT}</small></div>`+(sent?
    `<p style="font-size:16px;color:#1a1a1a"><b>${esc(sent)}</b> 로 로그인 링크를 보냈어요.</p><p>메일함에서 링크를 누르면 바로 들어가져요. 메일이 안 보이면 스팸함도 확인해 주세요.</p><a class="out" style="position:static" id="re">다른 메일로 다시 보내기</a>`:
-   `<form class="sb" id="lf" style="width:560px"><input id="em" placeholder="아이디" autocomplete="username" required autocapitalize="off" spellcheck="false"><span class="suf">@${DOMAIN}</span><button class="gbtn" style="width:auto;border:0;color:#fff;background:var(--navy);padding:0 22px;font-size:16px">로그인 링크 받기</button></form><p>@${DOMAIN} 메일만 이용할 수 있어요</p>`)+
+   `<form class="sb" id="lf" style="width:560px"><input id="em" placeholder="아이디" autocomplete="username" required autocapitalize="off" spellcheck="false"><span class="suf">@${DOMAIN}</span><button class="gbtn" style="width:auto;border:0;color:#fff;background:var(--navy);padding:0 22px;font-size:16px">로그인 링크 받기</button></form><p>@${DOMAIN} 메일만 이용할 수 있습니다.</p>`)+
    (msg?`<p class="err">${msg}</p>`:'')+'</div>';
   const re=$('#re');if(re)re.onclick=()=>gate();
   const lf=$('#lf');if(lf)lf.onsubmit=async e=>{e.preventDefault();let em=$('#em').value.trim().replace(/@.*$/,'');em=em&&em+'@'+DOMAIN;
